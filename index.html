@@ -4,30 +4,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>OUTBREAK LAB｜感染症対策チャレンジ</title>
+    <title>OUTBREAK LAB</title>
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./src/main.js"></script>
   </head>
   <body>
-    <main class="app">
-      <header class="header">
-        <div>
-          <p class="eyebrow">60秒・感染症対策チャレンジ</p>
-          <h1>OUTBREAK LAB</h1>
-          <p class="intro">
-            地方を選び、対策カードを使おう。
-            感染の広がりと医療の逼迫を抑えるのが目標です。
-          </p>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <strong>OUTBREAK LAB</strong>
+          <span id="phase">準備完了</span>
         </div>
-        <span id="phase" class="badge" role="status">準備完了</span>
+
+        <nav class="actions" aria-label="ゲーム操作">
+          <button id="settings-button" type="button">条件</button>
+          <button id="restart-button" type="button">開始</button>
+          <button id="pause-button" type="button" disabled>一時停止</button>
+          <button id="fast-button" type="button" disabled>結果へ</button>
+        </nav>
       </header>
 
-      <section class="toolbar" aria-label="ゲーム操作">
-        <button id="start" class="primary" type="button">開始</button>
-        <button id="pause" type="button" disabled>一時停止</button>
-        <button id="fast" type="button" disabled>結果まで早送り</button>
-        <button id="reset" type="button">同じ条件でリセット</button>
-        <span id="seed" class="muted"></span>
+      <section class="mission-bar">
+        <div>
+          <strong id="level-title"></strong>
+          <span id="goal"></span>
+        </div>
+        <p id="event-line"></p>
       </section>
 
       <section class="metrics" aria-label="現在の状況">
@@ -36,155 +38,187 @@
           <strong id="day">0 / 60日</strong>
         </div>
         <div>
+          <span>感染中 E＋I</span>
+          <strong id="infected">0人</strong>
+        </div>
+        <div>
+          <span>死亡</span>
+          <strong id="deaths">0人</strong>
+        </div>
+        <div>
+          <span>重症 / 対応枠</span>
+          <strong id="hospital">0 / 0</strong>
+        </div>
+        <div>
           <span>対策ポイント</span>
-          <strong id="points">—</strong>
-        </div>
-        <div>
-          <span>重症者 / 対応枠</span>
-          <strong id="hospital">—</strong>
-        </div>
-        <div>
-          <span>参考スコア</span>
-          <strong id="score">—</strong>
+          <strong id="points">0 P</strong>
         </div>
       </section>
 
-      <section id="result" class="panel result" hidden>
-        <p class="eyebrow">RESULT</p>
-        <h2>今回の対策の結果</h2>
-        <p id="result-message"></p>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">指標</th>
-                <th scope="col">あなたの対策</th>
-                <th scope="col">追加対策なし</th>
-              </tr>
-            </thead>
-            <tbody id="comparison"></tbody>
-          </table>
-        </div>
-
-        <p class="muted">
-          同じ初期条件・共通乱数を使った、このモデル内の1回の参考比較です。
-          現実の政策効果や、平均的な効果の推定ではありません。
-        </p>
-
-        <div class="toolbar">
-          <button id="retry" class="primary" type="button">
-            同じ条件でもう一度
-          </button>
-          <button id="new-seed" type="button">別の初期条件にする</button>
-        </div>
-      </section>
-
-      <div class="layout">
-        <section class="panel">
-          <div class="section-heading">
-            <h2>地域のようす</h2>
-            <span class="muted">地方の配置は模式図です</span>
+      <main class="workspace">
+        <section class="arena panel">
+          <div class="arena-heading">
+            <h1 id="region-title">関東エリア</h1>
+            <span id="population-line"></span>
           </div>
 
-          <p id="event" class="event"></p>
-
-          <canvas
-            id="map"
-            role="img"
-            aria-label="8地方を移動する人と感染状態の模式図"
-          >
-            地方は下のボタンからも選択できます。
-          </canvas>
+          <div class="canvas-box map-box">
+            <canvas
+              id="map"
+              role="img"
+              aria-label="選択した地方の人の動きと感染状態"
+            ></canvas>
+          </div>
 
           <div class="legend">
-            <span class="s">● S：感染しうる</span>
-            <span class="e">● E：感染済・感染性なし</span>
-            <span class="i">● I：感染性あり</span>
-            <span class="r">● R：回復</span>
-            <span class="d">× D：死亡</span>
+            <span class="s">● S 未感染</span>
+            <span class="e">● E 感染済・感染性なし</span>
+            <span class="i">● I 感染性あり</span>
+            <span class="r">● R 回復</span>
+            <span class="d">× D 死亡</span>
           </div>
 
-          <p id="counts" class="muted"></p>
-
-          <nav id="regions" class="region-tabs" aria-label="対象地方"></nav>
-
-          <h2 class="chart-title">感染中の人数〈E＋I〉</h2>
-          <p class="muted">
-            <span class="i">実線：あなたの対策</span>
-            ／ 破線：追加対策なし
-          </p>
-
-          <canvas
-            id="chart"
-            role="img"
-            aria-label="対策ありと追加対策なしの感染中人数の推移"
-          ></canvas>
+          <section class="graph">
+            <div class="graph-heading">
+              <strong>感染中の人数</strong>
+              <span>
+                <b class="s">青：あなた</b>
+                ／ 灰破線：追加対策なし
+              </span>
+            </div>
+            <div class="canvas-box">
+              <canvas
+                id="chart"
+                role="img"
+                aria-label="あなたの対策と追加対策なしの感染中人数の比較"
+              ></canvas>
+            </div>
+          </section>
         </section>
 
-        <aside class="panel">
-          <div class="section-heading">
-            <h2>対策カード</h2>
-            <span id="target" class="badge">関東</span>
+        <aside class="side panel">
+          <div class="side-heading">
+            <h2>対策を選ぶ</h2>
+            <span id="card-count"></span>
           </div>
 
-          <p class="muted">
-            地方を選んでカードを使用。 ポイントは1日につき1回復します。
-            医療体制の増強だけは全国に作用します。
-          </p>
-
+          <p id="level-hint" class="hint"></p>
           <div id="cards" class="cards"></div>
-
-          <h3>対策ログ</h3>
-          <p id="log" class="log">まだ対策は使われていません。</p>
+          <p id="log" class="log"></p>
         </aside>
-      </div>
-
-      <details class="panel explanation">
-        <summary>モデル・採点方法・注意点</summary>
-
-        <h3>このゲームで計算していること</h3>
-        <p>
-          1つの点が1人です。同じ地方で近くにいる感染性のある人から、
-          感染しうる人へ確率的に感染が起こります。 地方間の移動もあります。
-          Eは「感染しているが、まだ感染性がない状態」です。
-        </p>
-
-        <h3>カードが作用する場所</h3>
-        <ul>
-          <li>マスク・換気：接触時に感染が成立する確率を下げます。</li>
-          <li>検査：結果が出た陽性者の接触を一定期間減らします。</li>
-          <li>
-            ワクチン：接種6日後から、以後の感染と重症化の確率を下げます。
-            すでに成立した感染を治す効果はありません。
-          </li>
-          <li>治療：対象となった感染者の死亡確率を下げます。</li>
-          <li>接触削減：接触と移動を減らしますが、活動指標も下がります。</li>
-          <li>医療体制：重症者に対応できる全国の枠を増やします。</li>
-        </ul>
-
-        <h3>スコア</h3>
-        <p>
-          600×終了時生存割合 ＋250×一度も感染していない割合
-          ＋150×期間平均の活動指標。 満点は1000点です。
-          重みはゲーム上の価値判断であり、医学的・倫理的な評価基準ではありません。
-        </p>
-
-        <h3>大切な限界</h3>
-        <p>
-          すべての係数は架空です。実際には見えない感染状態も、
-          学習のために表示しています。
-          接種対象の選定、移動、検査、医療逼迫、免疫を大幅に簡略化しています。
-          再感染・出生・外部からの流入は扱いません。
-          終了後の転帰も評価していません。 活動指標は経済予測ではありません。
-        </p>
-      </details>
+      </main>
 
       <footer class="footer">
-        教育用の架空モデルです。実在の感染症や政策の予測、
-        個人の医療判断には使用できません。
-        □は接触を減らしている人、小さな青い輪は接種後の待機期間を経過した人です。
+        <span
+          >教育用の架空モデル。実際の流行・政策効果の予測ではありません。</span
+        >
+        <button id="help-button" type="button">説明・採点</button>
+        <span id="seed-label"></span>
       </footer>
-    </main>
+    </div>
+
+    <dialog id="setup-dialog">
+      <form id="setup-form">
+        <p class="eyebrow">地域をひとつ守る、60秒。</p>
+        <h2>OUTBREAK LAB</h2>
+
+        <label for="region-select">舞台となる地方</label>
+        <select id="region-select"></select>
+
+        <label for="level-select">レベル</label>
+        <select id="level-select"></select>
+
+        <div class="preview">
+          <h3 id="preview-title"></h3>
+          <p id="preview-description"></p>
+          <p id="preview-goal"></p>
+          <p id="preview-cards"></p>
+        </div>
+
+        <p class="small">
+          地方名は舞台の選択です。難易度はレベルで変わります。
+          各地方の実際の人口や医療状況は再現していません。
+        </p>
+
+        <button class="primary wide" type="submit">この条件で開始</button>
+      </form>
+    </dialog>
+
+    <dialog id="result-dialog">
+      <p class="eyebrow">RESULT</p>
+      <h2 id="result-title"></h2>
+      <p id="result-goal"></p>
+      <p id="result-score"></p>
+
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">指標</th>
+            <th scope="col">あなた</th>
+            <th scope="col">追加対策なし</th>
+          </tr>
+        </thead>
+        <tbody id="comparison"></tbody>
+      </table>
+
+      <p class="small">
+        同じ初期条件・共通乱数による、このモデル内の1回の参考比較です。
+        現実の政策効果や平均的な効果の推定ではありません。
+      </p>
+
+      <div class="dialog-actions">
+        <button id="next-level-button" class="primary" type="button">
+          次のレベル
+        </button>
+        <button id="retry-button" type="button">同条件で再挑戦</button>
+        <button id="close-result-button" type="button">盤面を見る</button>
+      </div>
+    </dialog>
+
+    <dialog id="help-dialog">
+      <h2>遊び方とモデル</h2>
+
+      <h3>遊び方</h3>
+      <p>
+        カードを使い、累計感染者数と死亡者数を目標以下に抑えてください。
+        ポイントは時間とともに回復します。 一時停止して状況を確認できます。
+      </p>
+
+      <h3>人の表示</h3>
+      <p>
+        1つの点が1人です。近距離の接触から確率的に感染します。
+        Eは感染済みですが、まだ感染性のない状態です。
+        紫の四角は検査陽性後の接触削減、青い輪は接種後の待機期間を
+        経過した人です。重症者は大きな点で表示します。
+      </p>
+
+      <h3>ワクチンと検査</h3>
+      <p>
+        ワクチンは接種6日後から、以後の感染と重症化の確率を下げます。
+        すでに成立した感染を治しません。
+        検査には結果の遅れと見逃し、偽陽性があります。
+        検査陽性と感染性の有無は同じではありません。
+      </p>
+
+      <h3>スコア</h3>
+      <p>
+        600×終了時の生存割合 ＋250×一度も感染していない割合 ＋150×平均活動指標。
+        クリア条件はスコアとは別に、各レベルに表示されます。
+        重みはゲーム上の設定であり、医学的・倫理的な評価基準ではありません。
+      </p>
+
+      <h3>モデルの限界</h3>
+      <p>
+        係数・期間・対策効果は架空です。
+        実際には見えない感染状態も表示しています。
+        接種対象の選定、検査、医療逼迫、免疫、行動を簡略化しています。
+        地方間移動・再感染・出生・外部流入は扱いません。
+        活動指標は経済予測ではありません。
+      </p>
+
+      <button id="close-help-button" class="primary wide" type="button">
+        閉じる
+      </button>
+    </dialog>
   </body>
 </html>

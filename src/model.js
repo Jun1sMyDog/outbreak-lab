@@ -3,19 +3,12 @@ export const CONFIG = Object.freeze({
   days: 60,
   dt: 0.05,
   daysPerSecond: 1,
-  peoplePerRegion: 24,
-  initialPoints: 115,
-  dailyPoints: 1,
-  baseCapacity: 8,
-  contactRadius: 0.16,
-  transmissionRate: 0.65,
-  travelRate: 0.025,
+  defaultSeed: 12345,
+  contactRadius: 0.065,
   vaccineDelay: 6,
   vaccineSusceptibility: 0.5,
   vaccineSeverity: 0.55,
-  testDelay: 1,
   isolationDays: 6,
-  defaultSeed: 12345,
 });
 
 export const REGIONS = [
@@ -29,58 +22,101 @@ export const REGIONS = [
   "九州",
 ];
 
-const LINKS = [[1], [0, 2], [1, 3], [2, 4], [3, 5, 6], [4, 7], [4, 7], [5, 6]];
-
 export const POLICIES = [
   {
     id: "mask",
-    name: "マスク",
-    cost: 8,
-    days: 16,
-    text: "16日間、接触時の感染成立を減らす。",
-  },
-  {
-    id: "vent",
-    name: "換気改善",
+    name: "マスク対策",
     cost: 18,
-    text: "この地域の感染成立を終了まで減らす。",
   },
   {
     id: "test",
     name: "検査・接触削減",
-    cost: 12,
-    text: "最大12人を検査。翌日に結果、陽性者は6日間接触を削減。",
+    cost: 15,
   },
   {
     id: "vaccine",
-    name: "ワクチン",
-    cost: 20,
-    text: "Sを最大12人接種。6日後から感染・重症化リスクを下げる。",
-  },
-  {
-    id: "treat",
-    name: "治療体制",
-    cost: 16,
-    days: 18,
-    text: "18日間、地域内の感染者を治療対象にし、死亡リスクを下げる。",
-  },
-  {
-    id: "limit",
-    name: "接触削減",
-    cost: 10,
-    days: 8,
-    text: "8日間、接触・移動を削減。活動指標も低下。",
-  },
-  {
-    id: "beds",
-    name: "医療増強〈全国〉",
+    name: "ワクチン接種",
     cost: 28,
-    text: "全国の重症対応枠を4増やす。最大3回。",
+  },
+  {
+    id: "care",
+    name: "医療応援",
+    cost: 28,
   },
 ];
 
-// 教育用の再現可能な乱数。
-// 時刻・個人・用途を分け、対策の有無で乱数列がずれにくくする。
+const BASE_LEVEL = {
+  population: 120,
+  initialI: 3,
+  initialE: 0,
+  points: 90,
+  income: 0.6,
+  transmissionRate: 0.4,
+  testDelay: 1,
+  testSensitivityI: 0.85,
+  testSensitivityE: 0.25,
+  capacity: 6,
+  severityMultiplier: 1,
+  maxInfectedRatio: 0.65,
+  maxDeaths: 4,
+  event: null,
+};
+
+export const LEVELS = [
+  {
+    ...BASE_LEVEL,
+    name: "Lv.1 はじめの流行",
+    description: "マスクと検査の2枚で、感染の連鎖を抑えよう。",
+    hint: "まずは早めの対策。検査結果は翌日に届きます。",
+    population: 100,
+    maxInfectedRatio: 0.7,
+    maxDeaths: 3,
+    cards: ["mask", "test"],
+  },
+  {
+    ...BASE_LEVEL,
+    name: "Lv.2 交流イベント",
+    description: "交流イベントの前に準備。ワクチンが使えます。",
+    hint: "ワクチンは6日後から。イベント前の準備が重要です。",
+    cards: ["mask", "test", "vaccine"],
+    event: {
+      start: 18,
+      end: 28,
+      name: "交流イベント",
+      text: "接触機会が増加",
+      contactFactor: 1.6,
+    },
+  },
+  {
+    ...BASE_LEVEL,
+    name: "Lv.3 結果を待つ間に",
+    description: "Eが多い状態から開始。検査結果には2日かかります。",
+    hint: "見えているEも、検査では見逃すことがあります。",
+    initialE: 8,
+    testDelay: 2,
+    testSensitivityE: 0.15,
+    cards: ["mask", "test", "vaccine"],
+  },
+  {
+    ...BASE_LEVEL,
+    name: "Lv.4 医療を守れ",
+    description: "対応枠が少ない地域。途中で医療人員が不足します。",
+    hint: "感染予防に加え、重症者数と対応枠を確認しましょう。",
+    initialI: 5,
+    initialE: 3,
+    capacity: 4,
+    maxInfectedRatio: 0.7,
+    cards: ["mask", "test", "care"],
+    event: {
+      start: 20,
+      end: 35,
+      name: "医療人員不足",
+      text: "重症対応枠が2減少",
+      capacityLoss: 2,
+    },
+  },
+];
+
 function random(seed, tick, id, channel = 0) {
   let value =
     (seed +
@@ -96,45 +132,63 @@ function random(seed, tick, id, channel = 0) {
   return (value >>> 0) / 4294967296;
 }
 
-function newRegionPolicy() {
-  return {
-    maskUntil: 0,
-    vent: false,
-    treatUntil: 0,
-    limitUntil: 0,
-    nextTestAt: 0,
-    nextVaccineAt: 0,
-  };
+export function activeEvent(sim) {
+  const event = sim.level.event;
+
+  if (event && sim.day >= event.start && sim.day < event.end) {
+    return event;
+  }
+
+  return null;
 }
 
-export function createSimulation(seed = CONFIG.defaultSeed) {
-  const agents = [];
-  const initialCases = new Set([48, 49, 50, 51, 72, 96, 97, 168]);
+export function effectiveCapacity(sim) {
+  const event = activeEvent(sim);
+  const loss = event ? event.capacityLoss || 0 : 0;
 
-  for (let id = 0; id < REGIONS.length * CONFIG.peoplePerRegion; id += 1) {
-    const infected = initialCases.has(id);
+  return Math.max(1, sim.capacity - loss);
+}
+
+export function goalText(level) {
+  const limit = Math.floor(level.population * level.maxInfectedRatio);
+
+  return `累計感染${limit}人以下・死亡${level.maxDeaths}人以下`;
+}
+
+export function createSimulation(seed, levelIndex = 0) {
+  const level = LEVELS[levelIndex];
+  const agents = [];
+
+  for (let id = 0; id < level.population; id += 1) {
+    let state = "S";
+
+    if (id < level.initialI) {
+      state = "I";
+    } else if (id < level.initialI + level.initialE) {
+      state = "E";
+    }
+
     const highRisk = random(seed, 0, id, 1) < 0.25;
-    const phaseX = random(seed, 0, id, 2) * Math.PI * 2;
-    const phaseY = random(seed, 0, id, 3) * Math.PI * 2;
+    const angle = random(seed, 0, id, 2) * Math.PI * 2;
+    const speed = 0.15 + random(seed, 0, id, 3) * 0.09;
 
     agents.push({
       id,
-      region: Math.floor(id / CONFIG.peoplePerRegion),
-      state: infected ? "I" : "S",
+      state,
       since: 0,
-      everInfected: infected,
+      everInfected: state !== "S",
       highRisk,
-      phaseX,
-      phaseY,
-      motion: 0,
-      speed: 0.55 + random(seed, 0, id, 4) * 0.8,
-      x: 0.5 + Math.sin(phaseX) * 0.43,
-      y: 0.5 + Math.sin(phaseY) * 0.4,
-      latentDays: 1.5 + random(seed, 0, id, 5),
-      infectiousDays: 6 + random(seed, 0, id, 6) * 2,
-      severe: infected && random(seed, 0, id, 7) < (highRisk ? 0.3 : 0.12),
+      x: 0.04 + random(seed, 0, id, 4) * 0.92,
+      y: 0.04 + random(seed, 0, id, 5) * 0.92,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      latentDays: 1.5 + random(seed, 0, id, 6),
+      infectiousDays: 6 + random(seed, 0, id, 7) * 2,
+      severe:
+        state === "I" &&
+        random(seed, 0, id, 8) <
+          (highRisk ? 0.3 : 0.12) * level.severityMultiplier,
       careDays: 0,
-      treated: false,
       vaccineAt: Infinity,
       protectedAtInfection: false,
       isolatedUntil: 0,
@@ -145,13 +199,17 @@ export function createSimulation(seed = CONFIG.defaultSeed) {
 
   const sim = {
     seed,
+    levelIndex,
+    level,
+    agents,
     day: 0,
     tick: 0,
-    agents,
-    policies: REGIONS.map(newRegionPolicy),
-    points: CONFIG.initialPoints,
-    capacity: CONFIG.baseCapacity,
-    upgrades: 0,
+    points: level.points,
+    capacity: level.capacity,
+    careUpgrades: 0,
+    maskUntil: 0,
+    nextTestAt: 0,
+    nextVaccineAt: 0,
     activitySum: 0,
     peakNeed: 0,
     history: [],
@@ -163,9 +221,9 @@ export function createSimulation(seed = CONFIG.defaultSeed) {
   return sim;
 }
 
-export function counts(sim, region = -1) {
+export function counts(sim) {
   const result = {
-    N: 0,
+    N: sim.agents.length,
     S: 0,
     E: 0,
     I: 0,
@@ -173,15 +231,9 @@ export function counts(sim, region = -1) {
     D: 0,
     ever: 0,
     severe: 0,
-    isolated: 0,
   };
 
   for (const agent of sim.agents) {
-    if (region !== -1 && agent.region !== region) {
-      continue;
-    }
-
-    result.N += 1;
     result[agent.state] += 1;
 
     if (agent.everInfected) {
@@ -190,10 +242,6 @@ export function counts(sim, region = -1) {
 
     if (agent.state === "I" && agent.severe) {
       result.severe += 1;
-    }
-
-    if (agent.state !== "D" && agent.isolatedUntil > sim.day) {
-      result.isolated += 1;
     }
   }
 
@@ -209,13 +257,9 @@ function record(sim) {
   });
 }
 
-function candidates(sim, region, type) {
+function candidates(sim, id) {
   return sim.agents.filter((agent) => {
-    if (agent.region !== region) {
-      return false;
-    }
-
-    if (type === "vaccine") {
+    if (id === "vaccine") {
       return agent.state === "S" && agent.vaccineAt === Infinity;
     }
 
@@ -227,59 +271,44 @@ function candidates(sim, region, type) {
   });
 }
 
-export function policyStatus(sim, id, region) {
+export function policyStatus(sim, id) {
   const card = POLICIES.find((item) => {
     return item.id === id;
   });
 
-  const policy = sim.policies[region];
+  if (!card || !sim.level.cards.includes(id)) {
+    return "このレベルでは使用しません";
+  }
 
-  if (!card) {
-    return "カードがありません";
+  if (id === "mask" && sim.maskUntil > sim.day) {
+    return `実施中・あと${Math.ceil(sim.maskUntil - sim.day)}日`;
+  }
+
+  if (id === "care" && sim.careUpgrades >= 2) {
+    return "増強済み";
+  }
+
+  if (id === "test" || id === "vaccine") {
+    const next = id === "test" ? sim.nextTestAt : sim.nextVaccineAt;
+
+    if (next > sim.day) {
+      return "次回準備中";
+    }
+
+    if (candidates(sim, id).length === 0) {
+      return "対象者なし";
+    }
   }
 
   if (sim.points < card.cost) {
     return "ポイント不足";
   }
 
-  const timers = {
-    mask: "maskUntil",
-    treat: "treatUntil",
-    limit: "limitUntil",
-  };
-
-  if (timers[id] && policy[timers[id]] > sim.day) {
-    const remaining = Math.ceil(policy[timers[id]] - sim.day);
-    return `実施中・あと${remaining}日`;
-  }
-
-  if (id === "vent" && policy.vent) {
-    return "導入済み";
-  }
-
-  if (id === "beds" && sim.upgrades >= 3) {
-    return "増強済み";
-  }
-
-  if (id === "test" || id === "vaccine") {
-    const next = id === "test" ? policy.nextTestAt : policy.nextVaccineAt;
-
-    if (next > sim.day) {
-      return "次回準備中";
-    }
-
-    if (candidates(sim, region, id).length === 0) {
-      return "対象者なし";
-    }
-  }
-
   return "";
 }
 
-export function applyPolicy(sim, id, region) {
-  const reason = policyStatus(sim, id, region);
-
-  if (reason) {
+export function applyPolicy(sim, id) {
+  if (policyStatus(sim, id)) {
     return false;
   }
 
@@ -287,67 +316,52 @@ export function applyPolicy(sim, id, region) {
     return item.id === id;
   });
 
-  const policy = sim.policies[region];
-
   if (id === "mask") {
-    policy.maskUntil = sim.day + card.days;
-  } else if (id === "vent") {
-    policy.vent = true;
-  } else if (id === "treat") {
-    policy.treatUntil = sim.day + card.days;
-
-    for (const agent of sim.agents) {
-      if (agent.region === region && agent.state === "I") {
-        agent.treated = true;
-      }
-    }
-  } else if (id === "limit") {
-    policy.limitUntil = sim.day + card.days;
-  } else if (id === "beds") {
+    sim.maskUntil = sim.day + 14;
+  } else if (id === "care") {
     sim.capacity += 4;
-    sim.upgrades += 1;
+    sim.careUpgrades += 1;
   } else {
-    const selected = candidates(sim, region, id);
+    const selected = candidates(sim, id);
 
     selected.sort((a, b) => {
       return (
-        random(sim.seed, sim.tick, a.id, 40) -
-        random(sim.seed, sim.tick, b.id, 40)
+        random(sim.seed, sim.tick, a.id, 30) -
+        random(sim.seed, sim.tick, b.id, 30)
       );
     });
 
-    for (const agent of selected.slice(0, 12)) {
+    const number = Math.ceil(sim.agents.length * (id === "test" ? 0.3 : 0.32));
+
+    for (const agent of selected.slice(0, number)) {
       if (id === "vaccine") {
         agent.vaccineAt = sim.day + CONFIG.vaccineDelay;
       } else {
-        let positiveProbability = 0.01;
+        let probability = 0.01;
 
         if (agent.state === "I") {
-          positiveProbability = 0.85;
+          probability = sim.level.testSensitivityI;
         } else if (agent.state === "E") {
-          positiveProbability = 0.25;
+          probability = sim.level.testSensitivityE;
         }
 
-        agent.testDue = sim.day + CONFIG.testDelay;
+        agent.testDue = sim.day + sim.level.testDelay;
         agent.testPositive =
-          random(sim.seed, sim.tick, agent.id, 41) < positiveProbability;
+          random(sim.seed, sim.tick, agent.id, 31) < probability;
       }
     }
 
     if (id === "test") {
-      policy.nextTestAt = sim.day + 2;
+      sim.nextTestAt = sim.day + 2;
     } else {
-      policy.nextVaccineAt = sim.day + 2;
+      sim.nextVaccineAt = sim.day + 2;
     }
   }
 
   sim.points -= card.cost;
+  sim.log.unshift(`${sim.day.toFixed(1)}日：${card.name}`);
+  sim.log = sim.log.slice(0, 2);
 
-  const target = id === "beds" ? "全国" : REGIONS[region];
-
-  sim.log.unshift(`${sim.day.toFixed(1)}日 ${target}：${card.name}`);
-
-  sim.log = sim.log.slice(0, 4);
   return true;
 }
 
@@ -362,11 +376,11 @@ export function step(sim) {
   sim.day = Math.min(CONFIG.days, sim.tick * CONFIG.dt);
 
   const dt = sim.day - previousDay;
-  const eventFactor = sim.day >= 18 && sim.day < 28 ? 1.3 : 1;
+  const event = activeEvent(sim);
+  const contactFactor = event ? event.contactFactor || 1 : 1;
 
-  sim.points += CONFIG.dailyPoints * dt;
+  sim.points += sim.level.income * dt;
 
-  // 検査結果、移動、位置を更新する。
   for (const agent of sim.agents) {
     if (agent.state === "D") {
       continue;
@@ -381,45 +395,24 @@ export function step(sim) {
     }
 
     const isolated = agent.isolatedUntil > sim.day;
-    let policy = sim.policies[agent.region];
+    const mobility = isolated ? 0.08 : 1;
 
-    if (
-      !isolated &&
-      random(sim.seed, sim.tick, agent.id, 10) <
-        CONFIG.travelRate * dt * eventFactor
-    ) {
-      const links = LINKS[agent.region];
+    agent.x += agent.vx * dt * mobility;
+    agent.y += agent.vy * dt * mobility;
 
-      const index = Math.floor(
-        random(sim.seed, sim.tick, agent.id, 11) * links.length,
-      );
-
-      const destination = links[index];
-      const destinationPolicy = sim.policies[destination];
-
-      const restricted =
-        policy.limitUntil > sim.day || destinationPolicy.limitUntil > sim.day;
-
-      if (!restricted || random(sim.seed, sim.tick, agent.id, 12) < 0.15) {
-        agent.region = destination;
-        policy = sim.policies[destination];
-      }
+    if (agent.x < 0.025 || agent.x > 0.975) {
+      agent.vx *= -1;
+      agent.x = Math.max(0.025, Math.min(0.975, agent.x));
     }
 
-    const mobility = isolated ? 0.05 : policy.limitUntil > sim.day ? 0.45 : 1;
-
-    agent.motion += dt * agent.speed * mobility;
-    agent.x = 0.5 + Math.sin(agent.phaseX + agent.motion) * 0.43;
-    agent.y = 0.5 + Math.sin(agent.phaseY + agent.motion * 0.81) * 0.4;
-
-    if (agent.state === "I" && policy.treatUntil > sim.day) {
-      agent.treated = true;
+    if (agent.y < 0.025 || agent.y > 0.975) {
+      agent.vy *= -1;
+      agent.y = Math.max(0.025, Math.min(0.975, agent.y));
     }
   }
 
-  // 重症者への医療資源の充足率を簡略化して計算する。
   const need = counts(sim).severe;
-  const careCoverage = need > 0 ? Math.min(1, sim.capacity / need) : 1;
+  const coverage = need > 0 ? Math.min(1, effectiveCapacity(sim) / need) : 1;
 
   sim.peakNeed = Math.max(sim.peakNeed, need);
 
@@ -430,135 +423,104 @@ export function step(sim) {
         agent.since = sim.day;
         agent.careDays = 0;
 
-        let severeProbability = agent.highRisk ? 0.3 : 0.12;
+        let probability =
+          (agent.highRisk ? 0.3 : 0.12) * sim.level.severityMultiplier;
 
         if (agent.protectedAtInfection) {
-          severeProbability *= CONFIG.vaccineSeverity;
+          probability *= CONFIG.vaccineSeverity;
         }
 
-        agent.severe = random(sim.seed, 0, agent.id, 7) < severeProbability;
-
-        if (sim.policies[agent.region].treatUntil > sim.day) {
-          agent.treated = true;
-        }
+        agent.severe = random(sim.seed, 0, agent.id, 8) < probability;
       }
     } else if (agent.state === "I") {
       if (agent.severe) {
-        agent.careDays += dt * careCoverage;
+        agent.careDays += dt * coverage;
       }
 
       if (sim.day - agent.since >= agent.infectiousDays) {
         let deathProbability = 0;
 
         if (agent.severe) {
-          const coverage = Math.min(1, agent.careDays / agent.infectiousDays);
+          const care = Math.min(1, agent.careDays / agent.infectiousDays);
 
-          deathProbability =
-            (agent.highRisk ? 0.12 : 0.07) + 0.25 * (1 - coverage);
-
-          if (agent.treated) {
-            deathProbability *= 0.5;
-          }
+          deathProbability = (agent.highRisk ? 0.12 : 0.07) + 0.25 * (1 - care);
         }
 
-        const died = random(sim.seed, 0, agent.id, 60) < deathProbability;
+        agent.state =
+          random(sim.seed, 0, agent.id, 60) < deathProbability ? "D" : "R";
 
-        agent.state = died ? "D" : "R";
-        agent.since = sim.day;
         agent.severe = false;
+        agent.since = sim.day;
       }
     }
   }
 
-  // 同じ地方の近距離接触から感染を判定する。
-  // 新しい感染はまとめて反映し、同じステップ内の連鎖を防ぐ。
-  const groups = REGIONS.map(() => []);
   const exposed = new Set();
+  const agents = sim.agents;
 
-  for (const agent of sim.agents) {
-    if (agent.state !== "D") {
-      groups[agent.region].push(agent);
-    }
-  }
+  for (let i = 0; i < agents.length; i += 1) {
+    for (let j = i + 1; j < agents.length; j += 1) {
+      const a = agents[i];
+      const b = agents[j];
 
-  for (let region = 0; region < groups.length; region += 1) {
-    const group = groups[region];
-    const policy = sim.policies[region];
+      let source;
+      let target;
 
-    for (let i = 0; i < group.length; i += 1) {
-      for (let j = i + 1; j < group.length; j += 1) {
-        const a = group[i];
-        const b = group[j];
+      if (a.state === "I" && b.state === "S") {
+        source = a;
+        target = b;
+      } else if (b.state === "I" && a.state === "S") {
+        source = b;
+        target = a;
+      } else {
+        continue;
+      }
 
-        let source;
-        let target;
+      if (exposed.has(target.id)) {
+        continue;
+      }
 
-        if (a.state === "I" && b.state === "S") {
-          source = a;
-          target = b;
-        } else if (b.state === "I" && a.state === "S") {
-          source = b;
-          target = a;
-        } else {
-          continue;
-        }
+      const distanceSquared = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
-        if (exposed.has(target.id)) {
-          continue;
-        }
+      if (distanceSquared > CONFIG.contactRadius ** 2) {
+        continue;
+      }
 
-        const distanceSquared = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+      let factor = contactFactor;
 
-        if (distanceSquared > CONFIG.contactRadius ** 2) {
-          continue;
-        }
+      if (sim.maskUntil > sim.day) {
+        factor *= 0.48;
+      }
 
-        let factor = eventFactor;
+      if (source.isolatedUntil > sim.day || target.isolatedUntil > sim.day) {
+        factor *= 0.08;
+      }
 
-        if (policy.maskUntil > sim.day) {
-          factor *= 0.6;
-        }
+      if (target.vaccineAt <= sim.day) {
+        factor *= CONFIG.vaccineSusceptibility;
+      }
 
-        if (policy.vent) {
-          factor *= 0.65;
-        }
+      const probability =
+        1 - Math.exp(-sim.level.transmissionRate * factor * dt);
 
-        if (policy.limitUntil > sim.day) {
-          factor *= 0.45;
-        }
+      const pairId = i * agents.length + j;
 
-        if (source.isolatedUntil > sim.day || target.isolatedUntil > sim.day) {
-          factor *= 0.08;
-        }
+      if (random(sim.seed, sim.tick, pairId, 80) < probability) {
+        exposed.add(target.id);
 
-        if (target.vaccineAt <= sim.day) {
-          factor *= CONFIG.vaccineSusceptibility;
-        }
-
-        const probability =
-          1 - Math.exp(-CONFIG.transmissionRate * factor * dt);
-
-        const pairId =
-          Math.min(a.id, b.id) * sim.agents.length + Math.max(a.id, b.id);
-
-        if (random(sim.seed, sim.tick, pairId, 80) < probability) {
-          exposed.add(target.id);
-
-          sim.flashes.push({
-            region,
-            x1: source.x,
-            y1: source.y,
-            x2: target.x,
-            y2: target.y,
-            until: sim.day + 0.7,
-          });
-        }
+        sim.flashes.push({
+          x1: source.x,
+          y1: source.y,
+          x2: target.x,
+          y2: target.y,
+          until: sim.day + 0.6,
+        });
       }
     }
   }
 
   for (const id of exposed) {
-    const agent = sim.agents[id];
+    const agent = agents[id];
 
     agent.protectedAtInfection = agent.vaccineAt <= sim.day;
 
@@ -571,10 +533,9 @@ export function step(sim) {
     return flash.until > sim.day;
   });
 
-  // 架空の活動指標。GDPや厚生を予測する値ではない。
   let activity = 0;
 
-  for (const agent of sim.agents) {
+  for (const agent of agents) {
     if (agent.state === "D") {
       continue;
     }
@@ -585,14 +546,10 @@ export function step(sim) {
       value *= 0.35;
     }
 
-    if (sim.policies[agent.region].limitUntil > sim.day) {
-      value *= 0.55;
-    }
-
     activity += value;
   }
 
-  sim.activitySum += (activity / sim.agents.length) * dt;
+  sim.activitySum += (activity / agents.length) * dt;
 
   if (Math.floor(sim.day) > Math.floor(previousDay) || sim.day >= CONFIG.days) {
     record(sim);
@@ -605,10 +562,19 @@ export function activityAverage(sim) {
 
 export function score(sim) {
   const current = counts(sim);
-  const survival = 1 - current.D / current.N;
-  const neverInfected = 1 - current.ever / current.N;
 
   return Math.round(
-    600 * survival + 250 * neverInfected + 150 * activityAverage(sim),
+    600 * (1 - current.D / current.N) +
+      250 * (1 - current.ever / current.N) +
+      150 * activityAverage(sim),
+  );
+}
+
+export function isCleared(sim) {
+  const current = counts(sim);
+
+  return (
+    current.ever <= Math.floor(current.N * sim.level.maxInfectedRatio) &&
+    current.D <= sim.level.maxDeaths
   );
 }

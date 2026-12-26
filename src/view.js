@@ -1,5 +1,5 @@
 // File: src/view.js
-import { CONFIG, REGIONS, counts } from "./model.js";
+import { CONFIG } from "./model.js";
 
 const COLORS = {
   S: "#2563eb",
@@ -9,11 +9,11 @@ const COLORS = {
   D: "#8090a3",
 };
 
-function prepare(canvas, height) {
-  const width = Math.max(240, canvas.clientWidth);
+function prepare(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(1, rect.width);
+  const height = Math.max(1, rect.height);
   const scale = Math.min(window.devicePixelRatio || 1, 2);
-
-  canvas.style.height = `${height}px`;
 
   const pixelWidth = Math.round(width * scale);
   const pixelHeight = Math.round(height * scale);
@@ -35,61 +35,45 @@ function prepare(canvas, height) {
   };
 }
 
-export function drawMap(canvas, sim, selectedRegion) {
-  const height = canvas.clientWidth < 500 ? 250 : 310;
-  const { ctx, width } = prepare(canvas, height);
+export function drawMap(canvas, sim, regionName) {
+  const { ctx, width, height } = prepare(canvas);
+  const padding = 10;
 
-  const cellWidth = width / 4;
-  const cellHeight = height / 2;
-
-  const point = (region, x, y) => {
-    return {
-      x: (region % 4) * cellWidth + 8 + x * (cellWidth - 16),
-      y: Math.floor(region / 4) * cellHeight + 40 + y * (cellHeight - 50),
-    };
+  const x = (value) => {
+    return padding + value * Math.max(1, width - padding * 2);
   };
 
-  for (let region = 0; region < REGIONS.length; region += 1) {
-    const x = (region % 4) * cellWidth;
-    const y = Math.floor(region / 4) * cellHeight;
-    const current = counts(sim, region);
+  const y = (value) => {
+    return padding + value * Math.max(1, height - padding * 2);
+  };
 
-    ctx.fillStyle = region === selectedRegion ? "#edf3ff" : "#f7f9fc";
+  ctx.fillStyle = "#f2f6fb";
+  ctx.fillRect(0, 0, width, height);
 
-    ctx.fillRect(x + 3, y + 3, cellWidth - 6, cellHeight - 6);
-
-    ctx.strokeStyle = region === selectedRegion ? "#155eef" : "#dbe4ef";
-
-    ctx.lineWidth = region === selectedRegion ? 2 : 1;
-    ctx.strokeRect(x + 3, y + 3, cellWidth - 6, cellHeight - 6);
-
-    ctx.textAlign = "left";
-    ctx.font = "bold 12px system-ui, sans-serif";
-    ctx.fillStyle = "#183047";
-    ctx.fillText(REGIONS[region], x + 9, y + 19);
-
-    ctx.font = "10px system-ui, sans-serif";
-    ctx.fillStyle = "#64748b";
-    ctx.fillText(`感染中 ${current.E + current.I}`, x + 9, y + 33);
-  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `bold ${Math.min(70, width / 7)}px system-ui, sans-serif`;
+  ctx.fillStyle = "rgba(45, 85, 135, 0.06)";
+  ctx.fillText(regionName, width / 2, height / 2);
 
   ctx.strokeStyle = "rgba(223, 54, 85, 0.35)";
   ctx.lineWidth = 1;
 
   for (const flash of sim.flashes) {
-    const from = point(flash.region, flash.x1, flash.y1);
-    const to = point(flash.region, flash.x2, flash.y2);
-
     ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.lineTo(to.x, to.y);
+    ctx.moveTo(x(flash.x1), y(flash.y1));
+    ctx.lineTo(x(flash.x2), y(flash.y2));
     ctx.stroke();
   }
 
-  const radius = width < 500 ? 2 : 2.7;
+  const radius = Math.max(
+    2,
+    Math.min(4.5, Math.sqrt((width * height) / sim.agents.length) * 0.075),
+  );
 
   for (const agent of sim.agents) {
-    const position = point(agent.region, agent.x, agent.y);
+    const px = x(agent.x);
+    const py = y(agent.y);
 
     ctx.fillStyle = COLORS[agent.state];
     ctx.strokeStyle = COLORS[agent.state];
@@ -97,63 +81,62 @@ export function drawMap(canvas, sim, selectedRegion) {
 
     if (agent.state === "D") {
       ctx.beginPath();
-      ctx.moveTo(position.x - 2, position.y - 2);
-      ctx.lineTo(position.x + 2, position.y + 2);
-      ctx.moveTo(position.x + 2, position.y - 2);
-      ctx.lineTo(position.x - 2, position.y + 2);
+      ctx.moveTo(px - 2.5, py - 2.5);
+      ctx.lineTo(px + 2.5, py + 2.5);
+      ctx.moveTo(px + 2.5, py - 2.5);
+      ctx.lineTo(px - 2.5, py + 2.5);
       ctx.stroke();
       continue;
     }
 
+    const size = agent.severe ? radius * 1.45 : radius;
+
     ctx.beginPath();
-    ctx.arc(
-      position.x,
-      position.y,
-      agent.severe ? radius + 1.2 : radius,
-      0,
-      Math.PI * 2,
-    );
+    ctx.arc(px, py, size, 0, Math.PI * 2);
     ctx.fill();
 
     if (agent.vaccineAt <= sim.day) {
       ctx.strokeStyle = "#155eef";
       ctx.beginPath();
-      ctx.arc(position.x, position.y, radius + 2, 0, Math.PI * 2);
+      ctx.arc(px, py, size + 2.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     if (agent.isolatedUntil > sim.day) {
       ctx.strokeStyle = "#7c3aed";
       ctx.strokeRect(
-        position.x - radius - 2,
-        position.y - radius - 2,
-        radius * 2 + 4,
-        radius * 2 + 4,
+        px - size - 2.5,
+        py - size - 2.5,
+        size * 2 + 5,
+        size * 2 + 5,
       );
     }
   }
+
+  ctx.textBaseline = "alphabetic";
 }
 
 export function drawChart(canvas, sim, baseline) {
-  const { ctx, width, height } = prepare(canvas, 170);
+  const { ctx, width, height } = prepare(canvas);
 
-  const left = 36;
-  const right = 12;
-  const top = 12;
-  const bottom = 30;
+  const left = 28;
+  const right = 8;
+  const top = 7;
+  const bottom = 18;
   const population = sim.agents.length;
+  const plotHeight = Math.max(1, height - top - bottom);
 
   const x = (day) => {
-    return left + (day / CONFIG.days) * (width - left - right);
+    return left + (day / CONFIG.days) * Math.max(1, width - left - right);
   };
 
   const y = (value) => {
-    return top + (1 - value / population) * (height - top - bottom);
+    return top + (1 - value / population) * plotHeight;
   };
 
-  ctx.font = "11px system-ui, sans-serif";
+  ctx.font = "9px system-ui, sans-serif";
 
-  for (const value of [0, population / 2, population]) {
+  for (const value of [0, population]) {
     ctx.strokeStyle = "#e2e8f0";
     ctx.beginPath();
     ctx.moveTo(left, y(value));
@@ -162,19 +145,19 @@ export function drawChart(canvas, sim, baseline) {
 
     ctx.fillStyle = "#64748b";
     ctx.textAlign = "right";
-    ctx.fillText(String(value), left - 6, y(value) + 4);
+    ctx.fillText(String(value), left - 5, y(value) + 3);
   }
 
   for (const day of [0, 20, 40, 60]) {
     ctx.fillStyle = "#64748b";
     ctx.textAlign = "center";
-    ctx.fillText(`${day}日`, x(day), height - 8);
+    ctx.fillText(`${day}日`, x(day), height - 4);
   }
 
   function line(history, color, dashed) {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.setLineDash(dashed ? [5, 4] : []);
+    ctx.lineWidth = dashed ? 1.8 : 2.5;
+    ctx.setLineDash(dashed ? [4, 3] : []);
     ctx.beginPath();
 
     history.forEach((entry, index) => {
@@ -190,21 +173,5 @@ export function drawChart(canvas, sim, baseline) {
   }
 
   line(baseline.history, "#94a3b8", true);
-  line(sim.history, "#df3655", false);
-}
-
-export function regionFromPointer(canvas, event) {
-  const rect = canvas.getBoundingClientRect();
-
-  const column = Math.min(
-    3,
-    Math.max(0, Math.floor(((event.clientX - rect.left) / rect.width) * 4)),
-  );
-
-  const row = Math.min(
-    1,
-    Math.max(0, Math.floor(((event.clientY - rect.top) / rect.height) * 2)),
-  );
-
-  return row * 4 + column;
+  line(sim.history, "#2563eb", false);
 }
