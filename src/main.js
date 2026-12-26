@@ -1,8 +1,8 @@
 // File: src/main.js
 import {
   CONFIG,
-  REGIONS,
   LEVELS,
+  POLICY_GROUPS,
   POLICIES,
   createSimulation,
   counts,
@@ -12,64 +12,20 @@ import {
   score,
   isCleared,
   goalText,
-  activeEvent,
+  compliance,
+  delivery,
   effectiveCapacity,
-  activityAverage,
+  averageGauges,
 } from "./model.js";
 
 import { drawMap, drawChart } from "./view.js";
 
-const ids = [
-  "phase",
-  "settings-button",
-  "restart-button",
-  "pause-button",
-  "fast-button",
-  "level-title",
-  "goal",
-  "event-line",
-  "day",
-  "infected",
-  "deaths",
-  "hospital",
-  "points",
-  "region-title",
-  "population-line",
-  "map",
-  "chart",
-  "card-count",
-  "level-hint",
-  "cards",
-  "log",
-  "seed-label",
-  "help-button",
-  "setup-dialog",
-  "setup-form",
-  "region-select",
-  "level-select",
-  "preview-title",
-  "preview-description",
-  "preview-goal",
-  "preview-cards",
-  "result-dialog",
-  "result-title",
-  "result-goal",
-  "result-score",
-  "comparison",
-  "next-level-button",
-  "retry-button",
-  "close-result-button",
-  "help-dialog",
-  "close-help-button",
-];
-
 const ui = {};
 
-for (const id of ids) {
-  ui[id] = document.getElementById(id);
+for (const element of document.querySelectorAll("[id]")) {
+  ui[element.id] = element;
 }
 
-let regionIndex = 2;
 let levelIndex = 0;
 let seed = CONFIG.defaultSeed;
 let world = createSimulation(seed, levelIndex);
@@ -77,48 +33,82 @@ let baseline = createSimulation(seed, levelIndex);
 let phase = "ready";
 let previousTime = null;
 let accumulator = 0;
+let selectedGroup = "prevention";
 
 const cardNodes = new Map();
+const tabNodes = new Map();
 
-REGIONS.forEach((name, index) => {
+for (let index = 0; index < LEVELS.length; index += 1) {
   const option = document.createElement("option");
 
   option.value = String(index);
-  option.textContent = name;
-  ui["region-select"].append(option);
-});
-
-LEVELS.forEach((level, index) => {
-  const option = document.createElement("option");
-
-  option.value = String(index);
-  option.textContent = level.name;
+  option.textContent = LEVELS[index].name;
   ui["level-select"].append(option);
-});
+}
 
-function cardDescription(id) {
-  if (id === "mask") {
-    return "14日間、接触時に感染が成立する確率を下げる。";
+for (const card of POLICIES) {
+  const title = document.createElement("dt");
+  const description = document.createElement("dd");
+
+  title.textContent = `${card.name}：${card.cost}P`;
+  description.textContent = card.description;
+
+  ui["policy-help"].append(title, description);
+}
+
+function closeDialog(dialog) {
+  if (dialog.open) {
+    dialog.close();
   }
-
-  if (id === "test") {
-    const number = Math.ceil(world.agents.length * 0.3);
-
-    return `最大${number}人を検査。${world.level.testDelay}日後に結果。陽性者は接触を削減。`;
-  }
-
-  if (id === "vaccine") {
-    const number = Math.ceil(world.agents.length * 0.32);
-
-    return `Sを最大${number}人接種。6日後から感染・重症化リスクを下げる。`;
-  }
-
-  return "重症対応枠を4増やす。終了まで有効、最大2回。";
 }
 
 function buildCards() {
   ui.cards.replaceChildren();
+  ui["policy-tabs"].replaceChildren();
   cardNodes.clear();
+  tabNodes.clear();
+
+  const availableGroups = POLICY_GROUPS.filter((group) => {
+    return world.level.cards.some((id) => {
+      return (
+        POLICIES.find((card) => {
+          return card.id === id;
+        }).group === group.id
+      );
+    });
+  });
+
+  if (
+    !availableGroups.some((group) => {
+      return group.id === selectedGroup;
+    })
+  ) {
+    selectedGroup = availableGroups[0].id;
+  }
+
+  for (const group of availableGroups) {
+    const button = document.createElement("button");
+
+    const number = world.level.cards.filter((id) => {
+      return (
+        POLICIES.find((card) => {
+          return card.id === id;
+        }).group === group.id
+      );
+    }).length;
+
+    button.type = "button";
+    button.textContent = `${group.name} ${number}`;
+    button.setAttribute("aria-controls", "cards");
+
+    button.addEventListener("click", () => {
+      selectedGroup = group.id;
+      render();
+    });
+
+    ui["policy-tabs"].append(button);
+    tabNodes.set(group.id, button);
+  }
 
   for (const id of world.level.cards) {
     const card = POLICIES.find((item) => {
@@ -132,8 +122,10 @@ function buildCards() {
 
     button.type = "button";
     button.className = "policy";
+    button.title = card.description;
+
     title.textContent = `${card.name} ${card.cost}P`;
-    description.textContent = cardDescription(id);
+    description.textContent = card.description;
 
     button.append(title, description, status);
 
@@ -147,16 +139,12 @@ function buildCards() {
     });
 
     ui.cards.append(button);
+
     cardNodes.set(id, {
       button,
       status,
+      group: card.group,
     });
-  }
-}
-
-function closeDialog(dialog) {
-  if (dialog.open) {
-    dialog.close();
   }
 }
 
@@ -168,9 +156,11 @@ function newRun(nextLevel = levelIndex, nextSeed = seed) {
   phase = "running";
   previousTime = null;
   accumulator = 0;
+  selectedGroup = "prevention";
 
   closeDialog(ui["result-dialog"]);
   closeDialog(ui["setup-dialog"]);
+  closeDialog(ui["help-dialog"]);
 
   buildCards();
   render();
@@ -190,17 +180,22 @@ function updatePreview() {
     }).name;
   });
 
-  ui["preview-cards"].textContent = `使用カード：${names.join("・")}`;
+  ui["preview-cards"].textContent = `使用できる政策：${names.join("・")}`;
 }
 
-function openSetup(nextLevel = levelIndex) {
+function pauseForDialog() {
   if (phase === "running" || phase === "fast") {
     phase = "paused";
   }
 
-  ui["region-select"].value = String(regionIndex);
-  ui["level-select"].value = String(nextLevel);
+  previousTime = null;
+  accumulator = 0;
+}
 
+function openSetup(nextLevel = levelIndex) {
+  pauseForDialog();
+
+  ui["level-select"].value = String(nextLevel);
   updatePreview();
   render();
 
@@ -227,36 +222,61 @@ function render() {
 
   ui["level-title"].textContent = world.level.name;
   ui.goal.textContent = goalText(world.level);
+  ui.goal.title = goalText(world.level);
+
   ui.day.textContent = `${world.day.toFixed(1)} / ${CONFIG.days}日`;
   ui.infected.textContent = `${current.E + current.I}人`;
   ui.deaths.textContent = `${current.D}人`;
-  ui.hospital.textContent = `${current.severe} / ${capacity}`;
-  ui.points.textContent = `${Math.floor(world.points)} P`;
+  ui.hospital.textContent = `${current.severe} / ${capacity.toFixed(1)}`;
 
-  ui.hospital.style.color = current.severe > capacity ? "#db3455" : "#193249";
+  ui["budget-value"].textContent = `${Math.floor(world.points)} P`;
+  ui["budget-bar"].value = world.points;
 
-  ui["region-title"].textContent = `${REGIONS[regionIndex]}エリア`;
+  ui["discontent-value"].textContent = `${Math.round(world.discontent)}%`;
+
+  ui["discontent-bar"].value = world.discontent;
+
+  ui["compliance-detail"].textContent =
+    `行動制限への協力度 ${Math.round(compliance(world) * 100)}%`;
+
+  ui["pressure-value"].textContent = `${Math.round(world.pressure)}%`;
+
+  ui["pressure-bar"].value = world.pressure;
+
+  const pressureText =
+    `需要${world.demand.toFixed(1)} / 能力${capacity.toFixed(1)}` +
+    `・人員${Math.round(world.workforce * 100)}%`;
+
+  ui["pressure-detail"].textContent = pressureText;
+  ui["pressure-detail"].title = pressureText;
+
+  ui["pressure-bar"].closest(".gauge").dataset.critical = String(
+    world.pressure >= CONFIG.overloadThreshold,
+  );
 
   ui["population-line"].textContent =
-    `人口${current.N}人 ／ 累計感染${current.ever}人`;
+    `人口${current.N}人 ／ 累計感染${current.ever}人` +
+    ` ／ 変異株E＋I ${current.variant}人`;
 
-  ui["card-count"].textContent = `${world.level.cards.length}種類`;
+  ui["card-count"].textContent = `${world.level.cards.length}政策`;
 
   ui["level-hint"].textContent = world.level.hint;
 
-  const event = activeEvent(world);
-  const plannedEvent = world.level.event;
-
-  if (event) {
-    ui["event-line"].textContent = `イベント中：${event.name} — ${event.text}`;
-  } else if (plannedEvent && world.day < plannedEvent.start) {
+  if (world.noticeUntil > world.day) {
+    ui["event-line"].textContent = world.notice;
+  } else if (world.disasterUntil > world.day) {
     ui["event-line"].textContent =
-      `予告：${plannedEvent.start}〜${plannedEvent.end}日「${plannedEvent.name}」`;
-  } else if (plannedEvent) {
-    ui["event-line"].textContent = "イベント終了。残りの経過を確認しよう。";
+      `震災対応中：医療能力低下はあと${Math.ceil(world.disasterUntil - world.day)}日`;
+  } else if (world.variantIntroduced) {
+    ui["event-line"].textContent =
+      `変異株：伝播×${world.variantTransmission.toFixed(2)}` +
+      `／死亡リスク×${world.variantFatality.toFixed(2)}`;
+  } else if (levelIndex > 0) {
+    ui["event-line"].textContent =
+      "変異株の流入に備えよう。Lv.3では災害・人員離脱にも注意。";
   } else {
     ui["event-line"].textContent =
-      "追加イベントなし。基本の対策を試してみよう。";
+      "変異・災害なし。まず予防と検査の使い分けを試そう。";
   }
 
   ui["restart-button"].textContent = phase === "ready" ? "開始" : "再挑戦";
@@ -267,26 +287,27 @@ function render() {
 
   ui["fast-button"].disabled = phase !== "running" && phase !== "paused";
 
+  for (const [group, button] of tabNodes) {
+    button.setAttribute("aria-selected", String(group === selectedGroup));
+  }
+
   for (const [id, node] of cardNodes) {
     const reason = policyStatus(world, id);
 
+    node.button.hidden = node.group !== selectedGroup;
     node.button.disabled = phase !== "running" || Boolean(reason);
 
-    if (phase === "running") {
-      node.status.textContent = reason || "使用する";
-    } else {
-      node.status.textContent = labels[phase];
-    }
+    node.status.textContent =
+      phase === "running" ? reason || "使用する" : labels[phase];
   }
 
-  ui.log.textContent =
-    world.log.length > 0
-      ? world.log.join("\n")
-      : `ポイントは1日${world.level.income}P回復します。`;
+  const serviceText = `医療政策の提供率 ${Math.round(delivery(world) * 100)}%`;
+
+  ui.log.textContent = [serviceText, ...world.log.slice(0, 2)].join("\n");
 
   ui["seed-label"].textContent = `条件番号 ${seed}`;
 
-  drawMap(ui.map, world, REGIONS[regionIndex]);
+  drawMap(ui.map, world, "CITY");
   drawChart(ui.chart, world, baseline);
 }
 
@@ -301,27 +322,41 @@ function finish() {
   const yours = counts(world);
   const reference = counts(baseline);
   const cleared = isCleared(world);
+  const yourAverage = averageGauges(world);
+  const baselineAverage = averageGauges(baseline);
 
   ui["result-title"].textContent = cleared
     ? `${world.level.name} CLEAR`
     : `${world.level.name} — 再挑戦しよう`;
 
-  ui["result-goal"].textContent =
-    `目標：${goalText(world.level)}。` +
-    `今回：累計感染${yours.ever}人、死亡${yours.D}人。`;
-
+  ui["result-goal"].textContent = `目標：${goalText(world.level)}`;
   ui["result-score"].textContent = `参考スコア：${score(world)} / 1000点`;
 
   const rows = [
     ["累計感染", `${yours.ever}人`, `${reference.ever}人`],
     ["死亡", `${yours.D}人`, `${reference.D}人`],
-    ["重症者の最大数", `${world.peakNeed}人`, `${baseline.peakNeed}人`],
-    ["スコア", `${score(world)}点`, `${score(baseline)}点`],
     [
-      "平均活動指標",
-      `${(activityAverage(world) * 100).toFixed(1)}%`,
-      `${(activityAverage(baseline) * 100).toFixed(1)}%`,
+      "平均不満",
+      `${yourAverage.discontent.toFixed(1)}%`,
+      `${baselineAverage.discontent.toFixed(1)}%`,
     ],
+    [
+      "平均医療逼迫度",
+      `${yourAverage.pressure.toFixed(1)}%`,
+      `${baselineAverage.pressure.toFixed(1)}%`,
+    ],
+    [
+      "逼迫85%以上の期間",
+      `${world.overloadDays.toFixed(1)}日`,
+      `${baseline.overloadDays.toFixed(1)}日`,
+    ],
+    [
+      "終了時の医療人員",
+      `${Math.round(world.workforce * 100)}%`,
+      `${Math.round(baseline.workforce * 100)}%`,
+    ],
+    ["人員離脱イベント", `${world.departures}回`, `${baseline.departures}回`],
+    ["スコア", `${score(world)}点`, `${score(baseline)}点`],
   ];
 
   ui.comparison.replaceChildren();
@@ -347,7 +382,7 @@ function finish() {
 
   ui["next-level-button"].disabled = !cleared || lastLevel;
   ui["next-level-button"].textContent =
-    cleared && lastLevel ? "全レベル達成" : "次のレベル";
+    cleared && lastLevel ? "全ステージ達成" : "次のステージ";
 
   render();
 
@@ -360,8 +395,6 @@ ui["setup-form"].addEventListener("submit", (event) => {
   event.preventDefault();
 
   const nextLevel = Number(ui["level-select"].value);
-  regionIndex = Number(ui["region-select"].value);
-
   const nextSeed =
     nextLevel === levelIndex ? seed : CONFIG.defaultSeed + nextLevel * 997;
 
@@ -414,10 +447,7 @@ ui["close-result-button"].addEventListener("click", () => {
 });
 
 ui["help-button"].addEventListener("click", () => {
-  if (phase === "running" || phase === "fast") {
-    phase = "paused";
-  }
-
+  pauseForDialog();
   render();
   ui["help-dialog"].showModal();
 });

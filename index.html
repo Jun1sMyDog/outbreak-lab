@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./src/main.js"></script>
   </head>
+
   <body>
     <div class="app">
       <header class="topbar">
@@ -46,19 +47,59 @@
           <strong id="deaths">0人</strong>
         </div>
         <div>
-          <span>重症 / 対応枠</span>
+          <span>重症 / 実効対応能力</span>
           <strong id="hospital">0 / 0</strong>
         </div>
-        <div>
-          <span>対策ポイント</span>
-          <strong id="points">0 P</strong>
+      </section>
+
+      <section class="gauges" aria-label="政策運営のゲージ">
+        <div class="gauge budget">
+          <div>
+            <strong>予算</strong>
+            <output id="budget-value">100 P</output>
+          </div>
+          <progress
+            id="budget-bar"
+            max="100"
+            value="100"
+            aria-label="予算"
+          ></progress>
+          <small>上限100P・1日10P回復</small>
+        </div>
+
+        <div class="gauge discontent">
+          <div>
+            <strong>不満</strong>
+            <output id="discontent-value">0%</output>
+          </div>
+          <progress
+            id="discontent-bar"
+            max="100"
+            value="0"
+            aria-label="不満"
+          ></progress>
+          <small id="compliance-detail"></small>
+        </div>
+
+        <div class="gauge pressure">
+          <div>
+            <strong>医療逼迫度</strong>
+            <output id="pressure-value">0%</output>
+          </div>
+          <progress
+            id="pressure-bar"
+            max="100"
+            value="0"
+            aria-label="医療逼迫度"
+          ></progress>
+          <small id="pressure-detail"></small>
         </div>
       </section>
 
       <main class="workspace">
         <section class="arena panel">
           <div class="arena-heading">
-            <h1 id="region-title">関東エリア</h1>
+            <h1>都市防衛エリア</h1>
             <span id="population-line"></span>
           </div>
 
@@ -66,7 +107,7 @@
             <canvas
               id="map"
               role="img"
-              aria-label="選択した地方の人の動きと感染状態"
+              aria-label="都市内の人の動きと感染状態"
             ></canvas>
           </div>
 
@@ -86,11 +127,12 @@
                 ／ 灰破線：追加対策なし
               </span>
             </div>
+
             <div class="canvas-box">
               <canvas
                 id="chart"
                 role="img"
-                aria-label="あなたの対策と追加対策なしの感染中人数の比較"
+                aria-label="あなたの対策と追加対策なしの感染中人数"
               ></canvas>
             </div>
           </section>
@@ -98,10 +140,15 @@
 
         <aside class="side panel">
           <div class="side-heading">
-            <h2>対策を選ぶ</h2>
+            <h2>医療政策</h2>
             <span id="card-count"></span>
           </div>
 
+          <nav
+            id="policy-tabs"
+            class="policy-tabs"
+            aria-label="政策の分類"
+          ></nav>
           <p id="level-hint" class="hint"></p>
           <div id="cards" class="cards"></div>
           <p id="log" class="log"></p>
@@ -109,9 +156,7 @@
       </main>
 
       <footer class="footer">
-        <span
-          >教育用の架空モデル。実際の流行・政策効果の予測ではありません。</span
-        >
+        <span>教育用の架空モデル。現実の政策効果の予測ではありません。</span>
         <button id="help-button" type="button">説明・採点</button>
         <span id="seed-label"></span>
       </footer>
@@ -119,13 +164,10 @@
 
     <dialog id="setup-dialog">
       <form id="setup-form">
-        <p class="eyebrow">地域をひとつ守る、60秒。</p>
+        <p class="eyebrow">都市を守る、60秒。</p>
         <h2>OUTBREAK LAB</h2>
 
-        <label for="region-select">舞台となる地方</label>
-        <select id="region-select"></select>
-
-        <label for="level-select">レベル</label>
+        <label for="level-select">ステージ</label>
         <select id="level-select"></select>
 
         <div class="preview">
@@ -136,11 +178,11 @@
         </div>
 
         <p class="small">
-          地方名は舞台の選択です。難易度はレベルで変わります。
-          各地方の実際の人口や医療状況は再現していません。
+          予算だけでなく、不満と医療逼迫にも注意してください。
+          政策は「予防・医療・支援」から選べます。
         </p>
 
-        <button class="primary wide" type="submit">この条件で開始</button>
+        <button class="primary wide" type="submit">このステージを開始</button>
       </form>
     </dialog>
 
@@ -162,13 +204,13 @@
       </table>
 
       <p class="small">
-        同じ初期条件・共通乱数による、このモデル内の1回の参考比較です。
-        現実の政策効果や平均的な効果の推定ではありません。
+        同じ初期条件・共通乱数・外部イベントによる参考比較です。
+        1回の結果から、現実の政策効果や平均的な効果は判断できません。
       </p>
 
       <div class="dialog-actions">
         <button id="next-level-button" class="primary" type="button">
-          次のレベル
+          次のステージ
         </button>
         <button id="retry-button" type="button">同条件で再挑戦</button>
         <button id="close-result-button" type="button">盤面を見る</button>
@@ -178,42 +220,53 @@
     <dialog id="help-dialog">
       <h2>遊び方とモデル</h2>
 
-      <h3>遊び方</h3>
+      <h3>三つのゲージ</h3>
       <p>
-        カードを使い、累計感染者数と死亡者数を目標以下に抑えてください。
-        ポイントは時間とともに回復します。 一時停止して状況を確認できます。
+        予算は上限100Pで、1日に10P回復します。
+        不満は行動制限で上がり、自然回復やリスクコミュニケーションで下がります。
+        不満が高いと、ロックダウンや陽性者の接触削減の実効性が下がります。
+      </p>
+      <p>
+        医療逼迫度は感染者・重症者、受診集中、施設の設営作業、
+        誤情報や差別による負荷などから計算します。
+        高い状態が続くと、人員離脱が起こりやすくなります。
+        逼迫と人員不足は、接種・検査・治療を提供できる人数も減らします。
       </p>
 
-      <h3>人の表示</h3>
-      <p>
-        1つの点が1人です。近距離の接触から確率的に感染します。
-        Eは感染済みですが、まだ感染性のない状態です。
-        紫の四角は検査陽性後の接触削減、青い輪は接種後の待機期間を
-        経過した人です。重症者は大きな点で表示します。
-      </p>
+      <h3>政策一覧</h3>
+      <dl id="policy-help"></dl>
 
-      <h3>ワクチンと検査</h3>
+      <h3>変異株</h3>
       <p>
-        ワクチンは接種6日後から、以後の感染と重症化の確率を下げます。
-        すでに成立した感染を治しません。
-        検査には結果の遅れと見逃し、偽陽性があります。
-        検査陽性と感染性の有無は同じではありません。
+        レベル2以降では、新しい性質の株が途中で流入します。
+        以後、その株による感染の伝播係数と死亡リスク係数が変わります。
+        既存の感染者が一斉に変異するわけではありません。
+        変異すれば必ず死亡リスクが高くなるという設定でもありません。
+        この版では免疫逃避・再感染は扱いません。
       </p>
 
       <h3>スコア</h3>
       <p>
-        600×終了時の生存割合 ＋250×一度も感染していない割合 ＋150×平均活動指標。
-        クリア条件はスコアとは別に、各レベルに表示されます。
-        重みはゲーム上の設定であり、医学的・倫理的な評価基準ではありません。
+        1000点から、死亡1人につき40点、累計感染割合に応じて最大200点、
+        平均不満に応じて最大100点、平均医療逼迫度に応じて最大80点、
+        人員離脱イベント1回につき12点（最大120点）を引きます。 最低は0点です。
+      </p>
+      <p>
+        これらはゲーム上の重みであり、人命の価値や実際の政策の優劣を
+        数値化したものではありません。
       </p>
 
-      <h3>モデルの限界</h3>
+      <h3>重要な仮定</h3>
       <p>
-        係数・期間・対策効果は架空です。
-        実際には見えない感染状態も表示しています。
-        接種対象の選定、検査、医療逼迫、免疫、行動を簡略化しています。
-        地方間移動・再感染・出生・外部流入は扱いません。
-        活動指標は経済予測ではありません。
+        臨時施設は、設営中に一時負荷がかかり、完成後に能力が増えます。
+        施設を増やしても、人員不足の影響は残ります。
+        検査後の負荷増加は「受診が集中する場合」の仮定であり、
+        検査が常に医療を悪化させるという意味ではありません。
+      </p>
+      <p>
+        感染状態を可視化し、接種対象の選定などを簡略化しています。
+        日数・対策効果・死亡確率はすべて架空です。
+        実際の感染症や政策の予測には使用できません。
       </p>
 
       <button id="close-help-button" class="primary wide" type="button">

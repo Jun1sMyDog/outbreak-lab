@@ -544,3 +544,229 @@ td {
     font-size: 9px;
   }
 }
+
+/* File: style.css */
+[hidden] {
+  display: none !important;
+}
+
+.app {
+  grid-template-rows: 40px 42px 44px 64px minmax(0, 1fr) 18px;
+}
+
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.gauges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-height: 0;
+}
+
+.gauge {
+  display: grid;
+  grid-template-rows: auto 9px auto;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid #dce4ee;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.gauge > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.gauge output {
+  font-weight: 700;
+}
+
+.gauge small {
+  overflow: hidden;
+  color: #64748b;
+  font-size: 9px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gauge progress {
+  width: 100%;
+  height: 9px;
+  border: 0;
+  border-radius: 99px;
+  background: #e7edf4;
+  appearance: none;
+  accent-color: var(--gauge-color);
+}
+
+.gauge progress::-webkit-progress-bar {
+  border-radius: 99px;
+  background: #e7edf4;
+}
+
+.gauge progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: var(--gauge-color);
+}
+
+.gauge progress::-moz-progress-bar {
+  border-radius: 99px;
+  background: var(--gauge-color);
+}
+
+.budget {
+  --gauge-color: #2563eb;
+}
+
+.discontent {
+  --gauge-color: #e5a019;
+}
+
+.pressure {
+  --gauge-color: #dc4161;
+}
+
+.pressure[data-critical="true"] {
+  border-color: #dc4161;
+  background: #fff2f4;
+}
+
+.policy-tabs {
+  display: flex;
+  gap: 5px;
+}
+
+.policy-tabs button {
+  flex: 1;
+  padding: 6px;
+  font-size: 11px;
+}
+
+.policy-tabs button[aria-selected="true"] {
+  border-color: #155eef;
+  background: #eaf1ff;
+  color: #155eef;
+  font-weight: 700;
+}
+
+.side {
+  gap: 7px;
+}
+
+.policy {
+  padding: 9px;
+  gap: 4px;
+}
+
+.policy strong {
+  font-size: 14px;
+}
+
+.policy span {
+  font-size: 11px;
+}
+
+.policy small {
+  font-size: 10px;
+}
+
+.log {
+  min-height: 28px;
+  font-size: 9px;
+}
+
+#policy-help dt {
+  margin-top: 12px;
+  font-weight: 700;
+}
+
+#policy-help dd {
+  margin: 3px 0 0;
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-rows: 34px 38px 40px 60px minmax(0, 1fr) 16px;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .workspace {
+    grid-template-rows: minmax(0, 1fr) 152px;
+  }
+
+  .side {
+    grid-template-rows: 18px 25px minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .policy-tabs button {
+    padding: 3px;
+  }
+
+  .policy {
+    padding: 6px;
+  }
+
+  .policy strong {
+    font-size: 11px;
+  }
+
+  .policy span {
+    display: none;
+  }
+
+  .policy small {
+    font-size: 9px;
+  }
+
+  .gauge {
+    padding: 5px 6px;
+  }
+
+  .gauge > div {
+    font-size: 10px;
+  }
+
+  .gauge small {
+    font-size: 8px;
+  }
+}
+
+@media (max-height: 680px) {
+  .policy span {
+    display: none;
+  }
+
+  .hint {
+    display: none;
+  }
+}
+
+@media (max-height: 560px) {
+  .app {
+    grid-template-rows: 32px 32px 36px 52px minmax(0, 1fr) 14px;
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .gauge {
+    gap: 2px;
+    padding: 4px 6px;
+  }
+
+  .gauge > div {
+    font-size: 10px;
+  }
+
+  .gauge small {
+    font-size: 8px;
+  }
+}
