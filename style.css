@@ -1,0 +1,324 @@
+/* File: style.css */
+:root {
+  font-family: system-ui, sans-serif;
+  color: #183047;
+  background: #eef3f8;
+  line-height: 1.6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+button {
+  padding: 10px 15px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #183047;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 3px;
+}
+
+.primary {
+  border-color: #155eef;
+  background: #155eef;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.app {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 24px 18px;
+}
+
+.header,
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 6px;
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+  letter-spacing: 0.04em;
+}
+
+h2 {
+  margin-bottom: 10px;
+  font-size: 1.15rem;
+}
+
+h3 {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+
+.eyebrow {
+  margin-bottom: 4px;
+  color: #155eef;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.intro {
+  margin-bottom: 12px;
+}
+
+.badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #e2ebff;
+  color: #1e4caa;
+  white-space: nowrap;
+}
+
+.toolbar,
+.region-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar {
+  margin: 14px 0;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.metrics > div,
+.panel {
+  padding: 18px;
+  border: 1px solid #dae3ee;
+  border-radius: 15px;
+  background: #ffffff;
+}
+
+.metrics span {
+  display: block;
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.metrics strong {
+  font-size: 1.25rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.muted,
+.footer {
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.event {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff6df;
+  color: #805611;
+  font-size: 0.82rem;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0;
+  font-size: 0.75rem;
+}
+
+.s {
+  color: #2563eb;
+}
+
+.e {
+  color: #a56b00;
+}
+
+.i {
+  color: #db3455;
+}
+
+.r {
+  color: #00846b;
+}
+
+.d {
+  color: #64748b;
+}
+
+.region-tabs button {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.region-tabs button[aria-pressed="true"] {
+  border-color: #155eef;
+  background: #eaf0ff;
+  color: #155eef;
+}
+
+.chart-title {
+  margin-top: 22px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.policy {
+  min-height: 114px;
+  padding: 11px;
+  text-align: left;
+}
+
+.policy strong,
+.policy span,
+.policy small {
+  display: block;
+}
+
+.policy strong {
+  color: #183047;
+  font-size: 0.9rem;
+}
+
+.policy span {
+  margin-top: 5px;
+  font-size: 0.73rem;
+}
+
+.policy small {
+  margin-top: 7px;
+  color: #155eef;
+  font-size: 0.72rem;
+}
+
+.log {
+  min-height: 80px;
+  margin-bottom: 0;
+  white-space: pre-line;
+  font-size: 0.8rem;
+}
+
+.result {
+  margin-bottom: 16px;
+  border: 2px solid #155eef;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  padding: 9px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.explanation {
+  margin-top: 16px;
+  font-size: 0.9rem;
+}
+
+summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.footer {
+  margin-top: 18px;
+}
+
+@media (max-width: 850px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .app {
+    padding: 16px 10px;
+  }
+
+  .panel,
+  .metrics > div {
+    padding: 12px;
+  }
+
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .header {
+    align-items: flex-start;
+  }
+
+  .section-heading {
+    flex-wrap: wrap;
+  }
+}
